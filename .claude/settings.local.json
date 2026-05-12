@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(uv sync *)",
+      "PowerShell(uv run *)",
+      "PowerShell(New-Item *)"
+    ]
+  }
+}
