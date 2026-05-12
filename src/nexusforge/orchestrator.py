@@ -326,11 +326,22 @@ class Orchestrator:
     async def _dispatch_pending_tasks(
         self, planner_inbox: asyncio.Queue[AgentMessage]
     ) -> None:
-        for task in self._read_tasks():
-            if task.state == TaskState.DEFINED and task.id not in self._in_flight:
-                self._in_flight.add(task.id)
-                await planner_inbox.put(TaskAssignment(task_id=task.id))
-                logger.debug("Dispatched %s to Planner", task.id)
+        tasks = self._read_tasks()
+        done_ids = {t.id for t in tasks if t.state == TaskState.DONE}
+        for task in tasks:
+            if task.state != TaskState.DEFINED or task.id in self._in_flight:
+                continue
+            # Hold back until all declared dependencies have reached DONE.
+            if not all(dep in done_ids for dep in task.depends_on):
+                logger.debug(
+                    "Holding %s — waiting for deps: %s",
+                    task.id,
+                    [d for d in task.depends_on if d not in done_ids],
+                )
+                continue
+            self._in_flight.add(task.id)
+            await planner_inbox.put(TaskAssignment(task_id=task.id))
+            logger.debug("Dispatched %s to Planner", task.id)
 
     async def _dispatch_review_tasks(
         self,

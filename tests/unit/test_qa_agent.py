@@ -49,7 +49,7 @@ class TestQAAgent:
 
     async def test_fail_keyword_fails(self, tmp_path: Path) -> None:
         agent, inbox, outbox = _make_qa(
-            tmp_path, {"Run tests": "Tests fail — assertion error"}
+            tmp_path, {"Validate task NF-2": "fail: assertion error in test suite"}
         )
         await inbox.put(TaskAssignment(task_id="NF-2"))
         await inbox.put(ShutdownSignal())

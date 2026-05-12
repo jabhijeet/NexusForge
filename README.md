@@ -1,60 +1,83 @@
 # NexusForge
 
-> An AI multi-agent framework that runs a full software development team on your machine — Planner, Developer, Reviewer, QA, and Memory — coordinated by an asyncio orchestrator, with all state stored in plain YAML files. No database. No server. No cloud dependency.
+[![PyPI version](https://img.shields.io/pypi/v/nexusforge-ai)](https://pypi.org/project/nexusforge-ai/)
+[![Python](https://img.shields.io/pypi/pyversions/nexusforge-ai)](https://pypi.org/project/nexusforge-ai/)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![CI](https://github.com/your-org/nexusforge/actions/workflows/ci.yml/badge.svg)](https://github.com/your-org/nexusforge/actions)
+
+> An AI multi-agent framework that runs a full software development team on your machine. Five specialized agents — Planner, Developer, Reviewer, QA, and Memory — read your existing codebase, write real code files, run your actual test suite, and coordinate through an asyncio orchestrator. State is stored in plain YAML. No database. No server. No cloud dependency.
 
 ---
 
 ## What Is NexusForge?
 
-NexusForge turns a backlog of tasks into shipped, reviewed, tested code by running five specialized AI agents in a loop:
+NexusForge turns a backlog of tasks into committed, reviewed, tested code by running five specialized AI agents in a loop. Unlike AI assistants that generate code snippets in a chat window, NexusForge agents **read your existing codebase**, **write files directly to disk**, and **run your real test suite** to validate their work.
 
-| Agent | What it does |
+| Agent | What it actually does |
 |---|---|
-| **Planner** | Reads the backlog, queries past lessons, and assigns tasks to the Developer |
-| **Developer** | Implements assigned tasks and transitions them to review |
-| **Reviewer** | Reviews diffs, writes `.nexus/reviews/<task>.md`, approves or sends back for rework |
-| **QA** | Generates and runs tests, gates the `review → done` transition on a passing run |
-| **Memory** | Logs every decision and reflection; surfaces lessons to Planner before each sprint |
+| **Planner** | Scans the project file tree, reads README and key files, selects relevant existing source files, queries past lessons, then writes a concrete plan naming real files to create or modify |
+| **Developer** | Reads the same project context, generates implementation + tests in a structured format, writes files to disk, saves a manifest of what changed |
+| **QA** | Reads the written files; either runs `test_command` (your real test suite) or asks the LLM to validate code quality — pass/fail gates the review transition |
+| **Reviewer** | Reads the actual written files from the manifest, reviews real code, writes `.nexus/reviews/<task>.md` with files reviewed listed |
+| **Memory** | Logs every decision and reflection; surfaces past lessons to Planner before each planning cycle |
 
-You create tasks. The agents do the rest. You approve features and deliveries when they are ready. State survives restarts, crashes, and concurrent writes because every write is atomic and append-only logs use advisory file locking.
+You create tasks (or let `nexus plan` do it from a requirements file). Agents do the work. You approve features and deliveries. State survives restarts and crashes because every write is atomic.
 
 ---
 
 ## How It Is Different
 
-| Capability | NexusForge | Typical AI coding assistants | Multi-agent platforms (AutoGen, CrewAI, etc.) |
+| Capability | NexusForge | AI coding assistants | Multi-agent platforms (AutoGen, CrewAI) |
 |---|---|---|---|
-| **State persistence** | YAML files — survive crash and restart | Session memory only | Usually in-memory or proprietary DB |
-| **Agent specialization** | Fixed roles with enforced contracts | Single-agent or generic roles | Flexible but often unstructured |
-| **Human-in-the-loop** | Approval gates built into the workflow (`nexus approve`) | Ad-hoc | Optional, rarely enforced |
-| **Audit trail** | Every transition, decision, and reflection logged | None | Varies |
-| **Crash recovery** | Kill-9 tested; atomic writes guarantee no partial state | None | None |
-| **Provider agnostic** | OpenAI, Anthropic, any Ollama-compatible local model | Usually one vendor | Varies |
-| **No cloud required** | Runs fully offline with a local Ollama model | Requires vendor API | Usually cloud |
-| **CLI-first** | Full `nexus` CLI; scriptable; no GUI required | GUI or IDE plugin | Python API only |
-| **Lifecycle enforcement** | State machines with illegal-transition guards | None | None |
+| **Writes real code to disk** | Yes — files created/modified on disk | Chat only | No (orchestration only) |
+| **Reads existing codebase** | Yes — scans tree, reads relevant files | Per-session only | No |
+| **Runs real test suite** | Yes — configurable `test_command` | No | No |
+| **State persistence** | YAML files — survive crash and restart | Session memory | Usually in-memory or DB |
+| **Human approval gates** | Built-in (`nexus approve`) | Ad-hoc | Optional |
+| **Audit trail** | Every transition, decision, reflection logged | None | Varies |
+| **Crash recovery** | Kill-9 tested; atomic writes, no partial state | None | None |
+| **Provider agnostic** | OpenAI, Anthropic, any Ollama local model | Usually one vendor | Varies |
+| **Fully offline** | Yes, with Ollama | No | No |
+| **CLI-first** | Full `nexus` CLI, scriptable | GUI / IDE plugin | Python API |
 
-The core differentiator: NexusForge treats software development as a **stateful, recoverable process** rather than a single prompt-response cycle. Work survives restarts. Agents learn from past failures via the reflection log. You stay in control via explicit approval gates.
+The core differentiator: NexusForge treats software development as a **stateful, recoverable process with real file I/O** — not a chat conversation. Code lands on disk, tests run against real files, and the entire history is auditable in YAML.
 
 ---
 
 ## Requirements
 
 - Python 3.11 or 3.12
-- [`uv`](https://github.com/astral-sh/uv) package manager (install: `curl -Lsf https://astral.sh/uv/install.sh | sh`)
+- [`uv`](https://github.com/astral-sh/uv) package manager
 - An API key for at least one LLM provider, **or** a running [Ollama](https://ollama.com) instance for fully local operation
 
 ---
 
 ## Installation
 
+**From PyPI (recommended):**
+
+```bash
+# Core package (no LLM providers bundled)
+pip install nexusforge-ai
+
+# With specific provider
+pip install "nexusforge-ai[anthropic]"   # Anthropic Claude
+pip install "nexusforge-ai[openai]"      # OpenAI GPT-4o
+pip install "nexusforge-ai[local]"       # Ollama (any local model)
+
+# All providers
+pip install "nexusforge-ai[all]"
+```
+
+**From source (development):**
+
 ```bash
 git clone https://github.com/your-org/nexusforge
 cd NexusForge
-uv sync
+uv sync --all-extras
 ```
 
-Verify the install:
+Verify:
 
 ```bash
 uv run nexus version
@@ -63,31 +86,20 @@ uv run nexus version
 
 ---
 
-## Getting Started in 5 Minutes
+## Getting Started
 
-### 1. Initialize your project
-
-Run this inside the directory you want NexusForge to manage:
+### 1. Initialize inside your project directory
 
 ```bash
-cd my-project
+cd my-project          # your existing or new project
 uv run nexus init
 ```
 
-Output:
-```
-Initialized /home/user/my-project/.nexus
-```
-
-This creates `.nexus/` with empty state files. Edit `.nexus/config.yaml` before proceeding (see [Configuration](#configuration)).
-
-### 2. Check your environment
+NexusForge creates `.nexus/` alongside your existing code. It does not touch your project files during init.
 
 ```bash
 uv run nexus doctor
 ```
-
-Output:
 ```
            NexusForge Doctor
 ┌──────────────────────┬────────┬──────────────────────┐
@@ -100,27 +112,63 @@ Output:
 └──────────────────────┴────────┴──────────────────────┘
 ```
 
-If any check fails, fix it before running `nexus start`.
+### 2. Configure your test command
 
-### 3. Create your first task
+Edit `.nexus/config.yaml` to point at your real test suite:
 
-```bash
-uv run nexus task create --title "Add user authentication with JWT"
-# Created NF-1: Add user authentication with JWT
+```yaml
+# Set to your project's test command. Empty = LLM-simulated QA.
+test_command: "uv run pytest -q"   # Python/uv
+# test_command: "npm test"         # Node.js
+# test_command: "cargo test"       # Rust
+# test_command: ""                 # no real tests yet
 ```
 
-Group tasks under a feature:
+This is the most important config value. When set, QA runs the real tests after each Developer delivery and uses the exit code to gate the `review → done` transition.
+
+### 3. Create your plan from requirements
 
 ```bash
-uv run nexus feature create --title "Auth System"
-# Created NF-F1: Auth System
+cat > REQUIREMENTS.md << 'EOF'
+# Auth System
+Users need to log in and register. Passwords must be hashed.
+Sessions expire after 30 minutes of inactivity.
 
-uv run nexus task create --title "Implement JWT token generation" --feature NF-F1
-# Created NF-2: Implement JWT token generation
+# User Profile
+Users can update their display name and avatar.
+Profile changes must be audited.
+EOF
 
-uv run nexus task create --title "Add login endpoint" --feature NF-F1
-# Created NF-3: Add login endpoint
+uv run nexus plan REQUIREMENTS.md
 ```
+
+Output:
+```
+Decomposing REQUIREMENTS.md with claude-opus-4-7...
+
+Plan: 2 features, 5 tasks
+
+▶ Auth System
+  Login, registration and session management
+  • Implement JWT login and registration endpoints
+    ✓ Returns 200 with token on valid credentials
+    ✓ Rejects duplicate emails with 409
+  • Add password hashing with bcrypt
+    ✓ Passwords never stored in plain text
+  • Implement 30-minute session expiry
+    ✓ Sessions auto-extend on request; expire after 30 min idle
+
+▶ User Profile
+  Profile editing with audit trail
+  • Add profile update endpoint with validation
+    ✓ Display name and avatar URL validated
+  • Implement profile change audit log
+    ✓ Every change recorded with timestamp and actor
+
+Created 2 features and 5 tasks. Run nexus start to begin.
+```
+
+Preview without writing: `nexus plan REQUIREMENTS.md --dry-run`
 
 ### 4. Start the orchestrator
 
@@ -129,61 +177,152 @@ uv run nexus start
 # Orchestrator started (PID 12345)
 ```
 
-The orchestrator runs until all tasks reach `done` or you press `Ctrl+C`. Watch what's happening in another terminal:
+Agents work concurrently — up to 3 tasks per agent simultaneously. Watch what happens in another terminal:
 
 ```bash
-uv run nexus status
-# Tasks: 3 total
-#   defined: 1
-#   in_progress: 1
-#   review: 1
-
 uv run nexus logs --follow
-# [planner.log] Planner received task NF-2
-# [developer.log] Developer received task NF-2
-# [qa.log] QA received task NF-2 — passed
-# [reviewer.log] Reviewer received task NF-2 — approved
+```
+```
+[planner.log]   Planner received task NF-1
+[planner.log]   Scanned 47 project files, reading 5 relevant files
+[planner.log]   LLM for NF-1: Create src/auth/login.py, src/auth/models.py, tests/test_login.py
+[developer.log] Developer received task NF-1
+[developer.log] Reading 8 context files from existing codebase
+[developer.log] Developer wrote 3 file(s) for NF-1: src/auth/login.py, src/auth/models.py, tests/test_login.py
+[qa.log]        QA running 'uv run pytest -q' for NF-1
+[qa.log]        QA test run for NF-1: PASS (3 tests, 0 failures)
+[reviewer.log]  Reviewer reading 3 files for NF-1
+[reviewer.log]  Reviewer LLM for NF-1: approved
 ```
 
-### 5. Approve completed features
-
-When all tasks in a feature reach `done`, the feature moves to `ready_for_test`. You review `.nexus/reviews/` and then approve:
+### 5. Review and approve
 
 ```bash
-uv run nexus reviews
-# ┌──────────┬──────────┐
-# │ Task ID  │ Verdict  │
-# ├──────────┼──────────┤
-# │ NF-2     │ approved │
-# │ NF-3     │ approved │
-# └──────────┴──────────┘
+cat .nexus/reviews/NF-1.md
+```
+```markdown
+# Review: NF-1
 
+**Verdict:** approved
+
+**Files reviewed:**
+- `src/auth/login.py`
+- `src/auth/models.py`
+- `tests/test_login.py`
+
+**Comments:**
+Login endpoint correctly validates credentials against hashed passwords.
+Tests cover valid login, invalid password, and unknown user cases.
+Session token expiry is tested with a mocked clock.
+```
+
+```bash
 uv run nexus approve feature NF-F1 --reason "All tests pass, code reviewed"
-# Approved NF-F1
 ```
 
 ### 6. Query what the agents learned
 
 ```bash
 uv run nexus memory query --kind reflection --limit 5
-# ┌─────────────────────┬───────────┬────────────┬────────────────────────────────┐
-# │ Timestamp           │ Agent     │ Kind       │ Summary                        │
-# ├─────────────────────┼───────────┼────────────┼────────────────────────────────┤
-# │ 2026-05-11 14:32    │ developer │ reflection │ NF-2 returned from review: ... │
-# └─────────────────────┴───────────┴────────────┴────────────────────────────────┘
 ```
+
+---
+
+## How Code Generation Works
+
+### Developer output format
+
+The Developer prompts the LLM with the project context and requires a structured response. Every file is output as:
+
+```
+## FILE: relative/path/to/file.py
+```python
+# complete file content here
+```
+```
+
+NexusForge parses this format, validates each path against the project root (preventing path traversal), and writes files to disk. If an existing file is being modified, the LLM includes the complete updated file — partial patches are not used.
+
+### Manifest system
+
+After writing files, the Developer saves a manifest to `.nexus/task_files/<task-id>.yaml`:
+
+```yaml
+task_id: NF-1
+files:
+  - src/auth/login.py
+  - src/auth/models.py
+  - tests/test_login.py
+```
+
+QA and Reviewer read this manifest to know exactly which files to examine. Review documents list the reviewed files explicitly, creating a complete audit trail.
+
+### Project context selection
+
+Before each LLM call, Planner and Developer:
+
+1. Scan the project tree (skipping `.venv`, `.git`, `__pycache__`, `node_modules`, build artifacts)
+2. Read key files: `README.md`, `pyproject.toml`, `Cargo.toml`, `package.json`, etc.
+3. Select the most relevant existing source files by matching keywords from the task title and description
+4. Include up to `max_context_files` (default: 8) of actual file content in the prompt
+
+This means the LLM sees real code patterns, real naming conventions, and real project structure before generating anything.
+
+---
+
+## For Existing Projects
+
+Drop NexusForge into any codebase — it reads before it writes.
+
+```bash
+cd /path/to/existing-project
+uv run nexus init
+```
+
+Edit `.nexus/config.yaml` to match your project:
+
+```yaml
+model_provider: anthropic
+model_name: claude-opus-4-7
+
+# Your actual test command
+test_command: "uv run pytest -q"
+
+# How many existing source files to include in agent prompts
+max_context_files: 8
+```
+
+Then create a task:
+
+```bash
+uv run nexus task create --title "Add rate limiting to the /api/login endpoint"
+uv run nexus start
+```
+
+The Planner will scan your project, find your existing auth code, read your README and project manifest, and produce a plan that references your actual file paths and follows your existing patterns. The Developer will read those same files and generate code that extends your existing implementation.
+
+**What NexusForge reads (never modifies during init):**
+
+- `README.md`, `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Makefile`
+- Source files matching task keywords (up to `max_context_files`)
+- The project file tree (all non-binary, non-venv files)
+
+**What NexusForge writes:**
+
+- Source and test files generated by the Developer (into your project directory)
+- State files in `.nexus/` (owned exclusively by NexusForge)
 
 ---
 
 ## Configuration
 
-All configuration lives in `.nexus/config.yaml`. Edit it with any text editor.
+All configuration lives in `.nexus/config.yaml`.
 
 ```yaml
-# Which phase of development this project is in (1–6, controls feature rollout)
+# Phase of development (1–6, controls feature gating)
 phase: 1
 
-# LLM provider: anthropic | openai | local
+# LLM provider: anthropic | openai | local | fake
 model_provider: anthropic
 
 # Model name passed to the provider API
@@ -197,11 +336,20 @@ request_timeout_seconds: 120
 
 # Retry policy for rate limits and transient errors
 retry_max_attempts: 3
-retry_backoff_base: 2.0     # seconds for first retry
-retry_backoff_max: 30.0     # cap on any single backoff delay
+retry_backoff_base: 2.0      # seconds before first retry
+retry_backoff_max: 30.0      # cap on any single backoff delay
 
-# Only used when model_provider = "local"
+# Local provider (Ollama-compatible)
 local_base_url: http://localhost:11434
+
+# Test command run by QA after each Developer delivery.
+# Empty string = LLM-simulated QA (for projects without a real test suite).
+# Examples: "uv run pytest -q" | "npm test" | "cargo test" | "make test"
+test_command: ""
+
+# Maximum existing source files included in agent prompts.
+# Higher = more context, more tokens. Range: 1–50.
+max_context_files: 8
 ```
 
 ### Provider options
@@ -209,7 +357,7 @@ local_base_url: http://localhost:11434
 **Anthropic (default)**
 ```yaml
 model_provider: anthropic
-model_name: claude-opus-4-7   # or claude-sonnet-4-6, claude-haiku-4-5-20251001
+model_name: claude-opus-4-7   # or claude-sonnet-4-6
 ```
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
@@ -218,7 +366,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 **OpenAI**
 ```yaml
 model_provider: openai
-model_name: gpt-4o   # or gpt-4o-mini, o1, etc.
+model_name: gpt-4o
 ```
 ```bash
 export OPENAI_API_KEY=sk-...
@@ -227,98 +375,154 @@ export OPENAI_API_KEY=sk-...
 **Local (Ollama — fully offline)**
 ```yaml
 model_provider: local
-model_name: llama3.2   # any model you have pulled in Ollama
+model_name: llama3.2
 local_base_url: http://localhost:11434
 ```
 ```bash
-ollama pull llama3.2
-ollama serve   # or it runs automatically
+ollama pull llama3.2 && ollama serve
 ```
 
-**API key via OS keyring (optional)**
-
-Instead of environment variables, store keys in your OS keyring:
-
+**OS keyring (optional, keys never written to disk)**
 ```bash
 python -c "import keyring; keyring.set_password('nexusforge', 'ANTHROPIC_API_KEY', 'sk-ant-...')"
 ```
 
-NexusForge resolves `keyring:nexusforge:ANTHROPIC_API_KEY` automatically at startup. Keys are never written to disk.
+---
+
+## Concurrency and Dependencies
+
+### Parallel agent execution
+
+Each agent processes up to 3 messages simultaneously. Independent tasks flow through the full pipeline in parallel:
+
+```
+Tasks NF-1, NF-2, NF-3 (no depends_on):
+
+  Planner:   [NF-1][NF-2][NF-3]
+  Developer: [NF-1][NF-2][NF-3]   ← three files being written simultaneously
+  QA:        [NF-1][NF-2][NF-3]   ← three test runs in parallel
+  Reviewer:  [NF-1][NF-2][NF-3]
+```
+
+### Task dependencies
+
+Tasks declare `depends_on` — IDs that must reach `done` before dispatch. Set automatically by `nexus plan` for sequential requirements; also settable in `tasks.yaml` directly.
+
+```yaml
+- id: NF-1
+  title: Add database schema migration
+  depends_on: []
+
+- id: NF-2
+  title: Implement user model using new schema
+  depends_on: [NF-1]   # waits for NF-1 to finish
+```
+
+### LLM error handling
+
+All provider errors are caught per-task — the orchestrator never crashes.
+
+| Error | Behaviour |
+|---|---|
+| Rate limit (429) | Exponential backoff with jitter, up to `retry_max_attempts` |
+| Timeout | Same retry policy |
+| Connection error | Same retry policy |
+| Auth failure | Immediate → task `blocked`, no retries |
+| All retries exhausted | Task → `blocked` with reason |
+
+```bash
+nexus blockers
+# NF-3 — Implement password reset: LLM unavailable after retries: 503 Service Unavailable
+
+nexus why NF-3
+# Task NF-3 — Implement password reset
+#   State:    blocked
+#   ✗ Blocked: LLM unavailable after retries: connection timeout
+```
+
+Fix the provider issue, then edit `.nexus/tasks.yaml` to reset `state: defined` and restart.
 
 ---
 
 ## Full Command Reference
 
+### Planning
+
+| Command | Description |
+|---|---|
+| `nexus plan [FILE] [--dry-run]` | Decompose requirements file into features + tasks |
+
 ### Lifecycle
 
-```
-nexus init [--force] [--yes]      Scaffold .nexus/ state directory
-nexus start                        Start orchestrator and all agents
-nexus stop                         Graceful shutdown via SIGTERM
-nexus status                       Tasks by state + in-progress list
-nexus version                      Print version and exit
-nexus doctor                       Health check: config, keys, provider
-```
+| Command | Description |
+|---|---|
+| `nexus init [--force] [--yes]` | Scaffold `.nexus/` state directory |
+| `nexus start` | Start orchestrator and all five agents |
+| `nexus stop` | Graceful shutdown via SIGTERM |
+| `nexus status` | Tasks by state and in-progress list |
+| `nexus version` | Print version and exit |
+| `nexus doctor` | Health check: config, keys, provider |
 
 ### Tasks
 
-```
-nexus task list [--state STATE] [--agent AGENT]
-nexus task show <id>
-nexus task create --title TEXT [--feature FEATURE_ID]
-```
+| Command | Description |
+|---|---|
+| `nexus task list [--state STATE] [--agent AGENT]` | List tasks with optional filters |
+| `nexus task show <id>` | Detail view |
+| `nexus task create --title TEXT [--feature ID]` | Create task in `defined` state |
 
 ### Features and Deliveries
 
-```
-nexus feature list
-nexus feature show <id>
-nexus feature create --title TEXT [--description TEXT] [--delivery DELIVERY_ID]
-
-nexus delivery list
-nexus delivery create --title TEXT
-```
+| Command | Description |
+|---|---|
+| `nexus feature list` | Features with rollup state |
+| `nexus feature show <id>` | Feature detail |
+| `nexus feature create --title TEXT [--description TEXT]` | Create feature |
+| `nexus delivery list` | Deliveries and state |
+| `nexus delivery create --title TEXT` | Create delivery |
 
 ### Reviews and Approvals
 
-```
-nexus reviews [--pending]
-nexus approve feature|delivery <id> [--reason TEXT]
-nexus reject  feature|delivery <id>  --reason TEXT
-nexus blockers
-nexus why <task-id>
-```
+| Command | Description |
+|---|---|
+| `nexus reviews [--pending]` | List review files |
+| `nexus approve feature\|delivery <id> [--reason TEXT]` | Record approval |
+| `nexus reject feature\|delivery <id> --reason TEXT` | Record rejection |
+| `nexus blockers` | Blocked tasks with reasons |
+| `nexus why <task-id>` | Dependency chain and delay explanation |
 
 ### Observability
 
-```
-nexus logs [--agent NAME] [--tail N] [--follow]
-nexus memory query [--tag T]... [--substring S] [--kind K]... [--limit N]
-```
+| Command | Description |
+|---|---|
+| `nexus logs [--agent NAME] [--tail N] [--follow]` | Stream agent logs |
+| `nexus memory query [--tag T] [--substring S] [--kind K] [--limit N]` | Query memory |
 
 ---
 
 ## State Files
 
-Everything is human-readable. You can inspect and edit YAML files directly — just restart the orchestrator afterward.
+Everything is human-readable and editable. Restart the orchestrator after manual edits.
 
 ```
 .nexus/
-├── config.yaml        Configuration (provider, model, phase)
-├── tasks.yaml         Task list with states and assignments
-├── features.yaml      Feature groups with child task IDs
-├── deliveries.yaml    Delivery groups with child feature IDs
-├── approvals.yaml     Approval records (feature and delivery)
-├── progress.yaml      Append-only log of every state transition
-├── memory.log         Append-only agent decision log
-├── reflection.log     Append-only lessons-learned log
-├── logs/              Per-agent structured log files
+├── config.yaml          Configuration (provider, model, test_command)
+├── tasks.yaml           Task list — state machine owner: orchestrator
+├── features.yaml        Feature groups with child task IDs
+├── deliveries.yaml      Delivery groups with child feature IDs
+├── approvals.yaml       Approval records (feature and delivery)
+├── progress.yaml        Append-only state transition log
+├── memory.log           Append-only agent decision log
+├── reflection.log       Append-only lessons-learned log
+├── task_files/          File manifest per task (written by Developer)
+│   └── NF-1.yaml        Lists files written for task NF-1
+├── logs/                Per-agent structured log files
 │   ├── planner.log
 │   ├── developer.log
 │   ├── qa.log
 │   ├── reviewer.log
 │   └── memory.log
-└── reviews/           Per-task reviewer write-ups
+└── reviews/             Per-task reviewer write-ups
     └── NF-1.md
 ```
 
@@ -328,11 +532,9 @@ Everything is human-readable. You can inspect and edit YAML files directly — j
 defined → in_progress → review → done
     ↓           ↓
  blocked     blocked
-    ↑           ↑
-(unblocked) (unblocked)
 ```
 
-A task can only reach `done` after QA passes. All transitions are logged to `progress.yaml`.
+`done` requires QA pass (real test suite exit 0, or LLM validation if no `test_command`). All transitions logged to `progress.yaml`.
 
 ### Feature lifecycle
 
@@ -340,7 +542,7 @@ A task can only reach `done` after QA passes. All transitions are logged to `pro
 planned → dev_complete → ready_for_test → completed
 ```
 
-`completed` requires: all tasks `done` + human approval via `nexus approve feature`.
+`completed` = all tasks `done` + `nexus approve feature`.
 
 ### Delivery lifecycle
 
@@ -348,162 +550,25 @@ planned → dev_complete → ready_for_test → completed
 planned → in_progress → pending_approval → released
 ```
 
-`released` requires: all features `completed` + human approval via `nexus approve delivery`.
-
----
-
-## Expected Output Walk-Through
-
-Here is what a complete cycle looks like from the terminal.
-
-**Initialize and configure:**
-```bash
-$ uv run nexus init
-Initialized /home/user/my-project/.nexus
-
-$ uv run nexus doctor
-           NexusForge Doctor          
-┌──────────────────┬────────┬─────────────────────┐
-│ Check            │ Status │ Detail              │
-├──────────────────┼────────┼─────────────────────┤
-│ .nexus/ dir      │ OK     │                     │
-│ config.yaml      │ OK     │ phase=1             │
-│ API key          │ OK     │ ANTHROPIC_API_KEY   │
-│ Provider probe   │ OK     │ claude-opus-4-7     │
-└──────────────────┴────────┴─────────────────────┘
-```
-
-**Create work:**
-```bash
-$ uv run nexus feature create --title "User Registration"
-Created NF-F1: User Registration
-
-$ uv run nexus task create --title "Add /register endpoint" --feature NF-F1
-Created NF-1: Add /register endpoint
-
-$ uv run nexus task create --title "Write registration tests" --feature NF-F1
-Created NF-2: Write registration tests
-```
-
-**Run the orchestrator:**
-```bash
-$ uv run nexus start
-Orchestrator started (PID 42891)
-```
-
-In another terminal, watch progress:
-```bash
-$ uv run nexus logs --follow
-[planner.log]   Planner received task NF-1
-[planner.log]   Planner LLM for NF-1: Assigned to developer
-[developer.log] Developer received task NF-1
-[developer.log] Developer LLM for NF-1: Implementation complete
-[qa.log]        QA received task NF-1 — tests passed
-[reviewer.log]  Reviewer received task NF-1 — approved
-[planner.log]   Planner received task NF-2
-...
-
-$ uv run nexus status
-Tasks: 2 total
-  done: 2
-
-$ uv run nexus feature list
-┌────────┬────────────────────┬────────────────┬───────┐
-│ ID     │ Title              │ State          │ Tasks │
-├────────┼────────────────────┼────────────────┼───────┤
-│ NF-F1  │ User Registration  │ ready_for_test │ 2     │
-└────────┴────────────────────┴────────────────┴───────┘
-```
-
-**Review and approve:**
-```bash
-$ uv run nexus reviews
-┌──────────┬──────────┐
-│ Task ID  │ Verdict  │
-├──────────┼──────────┤
-│ NF-1     │ approved │
-│ NF-2     │ approved │
-└──────────┴──────────┘
-
-$ cat .nexus/reviews/NF-1.md
-# Review: NF-1
-
-**Verdict:** approved
-
-**Comments:** Implementation is clean. Tests cover happy path and validation errors.
-
-$ uv run nexus approve feature NF-F1 --reason "All tests pass, reviewed manually"
-Approved NF-F1
-```
-
-**Debug a slow task:**
-```bash
-$ uv run nexus why NF-3
-Task NF-3 — Implement password reset
-  State:    blocked
-  ✗ Blocked: waiting for email service credentials
-
-Parent Feature: NF-F2 — User Auth
-  State: dev_complete
-  Pending sibling tasks: NF-4(defined)
-
-Related reflections (1):
-  [2026-05-11 14:15] NF-3 returned from review for rework
-    Issue: Email service not configured
-    Action: Add SMTP credentials to environment before retry
-```
+`released` = all features `completed` + `nexus approve delivery`.
 
 ---
 
 ## Running Offline with a Local Model
 
-NexusForge works entirely without an internet connection when paired with Ollama.
-
 ```bash
-# Pull a capable model (one-time)
-ollama pull llama3.2
-
-# Edit .nexus/config.yaml
-model_provider: local
-model_name: llama3.2
-local_base_url: http://localhost:11434
-
-# Start Ollama (or it starts automatically)
+ollama pull deepseek-coder   # or llama3.2, codellama, mistral
 ollama serve
 
-# NexusForge connects to it
+# .nexus/config.yaml:
+model_provider: local
+model_name: deepseek-coder
+local_base_url: http://localhost:11434
+
 uv run nexus start
 ```
 
-Smaller models produce lower-quality code and reviews. `mistral`, `deepseek-coder`, and `codellama` are reasonable choices. The provider interface is identical — no code changes needed.
-
----
-
-## Development
-
-All commands assume you are in the project root.
-
-```bash
-# Format
-uv run ruff format .
-
-# Lint
-uv run ruff check .
-
-# Type check (strict mode)
-uv run mypy src --strict
-
-# Tests with 85% coverage gate
-uv run pytest -q
-
-# Security scan
-uv run bandit -r src/ -q
-
-# Dependency vulnerability audit
-uv run pip-audit
-```
-
-All six checks run automatically in CI for every push (Linux, macOS, Windows × Python 3.11, 3.12).
+Smaller models produce lower-quality code and reviews. `deepseek-coder` is the best open-source choice for code generation tasks. The provider interface is identical — no code changes needed.
 
 ---
 
@@ -512,17 +577,39 @@ All six checks run automatically in CI for every push (Linux, macOS, Windows × 
 ```
 NexusForge/
 ├── src/nexusforge/
-│   ├── cli.py              Typer CLI entry point
-│   ├── orchestrator.py     asyncio event loop + state machine
-│   ├── agents/             Five agent implementations
-│   ├── providers/          LLM provider abstractions (OpenAI, Anthropic, Local)
+│   ├── cli.py              Typer CLI entry point (nexus plan, start, approve, ...)
+│   ├── orchestrator.py     asyncio event loop + state machine + dependency dispatch
+│   ├── codeops.py          Code I/O: project scan, LLM output parsing, file writing, test runner
+│   ├── agents/
+│   │   ├── base.py         AgentBase: concurrent dispatch, _complete_or_block, path guard
+│   │   ├── planner.py      Reads project context, plans tasks
+│   │   ├── developer.py    Writes real code files to disk
+│   │   ├── reviewer.py     Reads written files, reviews real code
+│   │   ├── qa.py           Runs test_command or LLM validation
+│   │   └── memory.py       Logs decisions and reflections, answers queries
+│   ├── providers/          LLM backends: OpenAI, Anthropic, Local (Ollama), Fake
 │   ├── persistence/        Atomic writes + advisory locking
-│   └── models/             Pydantic v2 domain models
+│   └── models/             Pydantic v2 domain models (Task, Feature, Delivery, ...)
 ├── tests/
-│   ├── unit/               Fast tests using tmp_path + FakeProvider
-│   └── integration/        Subprocess-based crash and contention tests
+│   ├── unit/               Fast tests using tmp_path + FakeProvider + no real LLM
+│   └── integration/        Subprocess-based crash recovery and contention tests
 └── .nexus/                 Runtime state (created by nexus init)
 ```
+
+---
+
+## Development
+
+```bash
+uv run ruff format .         # format
+uv run ruff check .          # lint
+uv run mypy src --strict     # type check
+uv run pytest -q             # tests (85% coverage gate)
+uv run bandit -r src/ -q     # security scan
+uv run pip-audit             # dependency audit
+```
+
+CI matrix: Linux / macOS / Windows × Python 3.11 / 3.12. See `.github/workflows/ci.yml`.
 
 ---
 
@@ -531,12 +618,20 @@ NexusForge/
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | Runtime error — config, provider failure, persistence error |
-| `2` | User error — entity not found, illegal transition, bad input |
-| `130` | Interrupted by Ctrl+C (SIGINT) |
+| `1` | Runtime error — config, provider, persistence |
+| `2` | User error — not found, illegal transition, bad input |
+| `130` | Interrupted by Ctrl+C |
 
 ---
 
 ## License
 
-MIT
+NexusForge is licensed under the **Business Source License 1.1 (BUSL-1.1)**.
+
+**Free use:** Non-production use — personal projects, evaluation, research, and development — is permitted without restriction.
+
+**Commercial production use** requires a commercial license. Contact [YOUR_EMAIL] for pricing.
+
+**Converts to open source:** On **2030-05-12**, this license automatically converts to [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), which is a fully open source license with no restrictions.
+
+See [LICENSE](LICENSE) for the full terms. See [mariadb.com/bsl11](https://mariadb.com/bsl11/) for the BSL 1.1 specification.

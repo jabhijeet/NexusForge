@@ -29,5 +29,7 @@ class Task(BaseModel):
     feature_id: str | None = None
     blocked_reason: str | None = None
     acceptance_criteria: list[str] = Field(default_factory=list)
+    # IDs of tasks that must reach DONE before this task is dispatched.
+    depends_on: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime

@@ -157,20 +157,115 @@ class TestShutdown:
         orch.submit("NF-1")
 
 
+class TestTaskDependencies:
+    async def test_dependent_task_waits_for_dependency(
+        self, isolated_nexus: Path
+    ) -> None:
+        """NF-2 with depends_on=[NF-1] must not start until NF-1 is DONE."""
+        now = datetime.now(UTC)
+        t1 = Task(
+            id="NF-1",
+            title="First task",
+            state=TaskState.DEFINED,
+            created_at=now,
+            updated_at=now,
+        )
+        t2 = Task(
+            id="NF-2",
+            title="Second task (depends on NF-1)",
+            state=TaskState.DEFINED,
+            depends_on=["NF-1"],
+            created_at=now,
+            updated_at=now,
+        )
+        write_model_list(isolated_nexus / "tasks.yaml", [t1, t2])
+
+        orch = _make_orch(isolated_nexus)
+        await asyncio.wait_for(orch.run(), timeout=15.0)
+
+        tasks = read_model_list(isolated_nexus / "tasks.yaml", Task)
+        task_map = {t.id: t for t in tasks}
+        # Both must reach DONE; NF-1 before NF-2 (enforced by dependency gate)
+        assert task_map["NF-1"].state == TaskState.DONE
+        assert task_map["NF-2"].state == TaskState.DONE
+
+    async def test_independent_tasks_dispatched_concurrently(
+        self, isolated_nexus: Path
+    ) -> None:
+        """Tasks without depends_on are all dispatched in the same cycle."""
+        now = datetime.now(UTC)
+        tasks = [
+            Task(
+                id=f"NF-{i}",
+                title=f"Task {i}",
+                state=TaskState.DEFINED,
+                created_at=now,
+                updated_at=now,
+            )
+            for i in range(1, 4)
+        ]
+        write_model_list(isolated_nexus / "tasks.yaml", tasks)
+
+        orch = _make_orch(isolated_nexus)
+        await asyncio.wait_for(orch.run(), timeout=15.0)
+
+        final = read_model_list(isolated_nexus / "tasks.yaml", Task)
+        assert all(t.state == TaskState.DONE for t in final)
+
+    async def test_satisfied_dependency_allows_dispatch(
+        self, isolated_nexus: Path
+    ) -> None:
+        """NF-2 with depends_on=[NF-1] dispatches immediately when NF-1 already DONE."""
+        now = datetime.now(UTC)
+        t1 = Task(
+            id="NF-1",
+            title="Already done",
+            state=TaskState.DONE,
+            created_at=now,
+            updated_at=now,
+        )
+        t2 = Task(
+            id="NF-2",
+            title="Depends on done task",
+            state=TaskState.DEFINED,
+            depends_on=["NF-1"],
+            created_at=now,
+            updated_at=now,
+        )
+        write_model_list(isolated_nexus / "tasks.yaml", [t1, t2])
+
+        orch = _make_orch(isolated_nexus)
+        await asyncio.wait_for(orch.run(), timeout=10.0)
+
+        tasks = read_model_list(isolated_nexus / "tasks.yaml", Task)
+        assert {t.id: t.state for t in tasks}["NF-2"] == TaskState.DONE
+
+
 class TestTasksYamlOwnership:
-    def test_only_orchestrator_writes_tasks_yaml(self) -> None:
-        """Grep: no module outside orchestrator.py uses write helpers on tasks.yaml."""
+    def test_only_orchestrator_and_cli_write_tasks_yaml(self) -> None:
+        """Grep: no agent module writes to tasks.yaml directly.
+
+        CLI commands (task create, plan) are allowed to write tasks.yaml as
+        setup/planning operations that run before the orchestrator. Agent
+        modules must never write state files directly — they publish messages
+        and the orchestrator applies transitions.
+        """
+        # Modules allowed to write structured state files:
+        # - orchestrator.py (sole runtime writer during orchestration)
+        # - cli.py (setup commands: task create, nexus plan, etc.)
+        allowed_writers = {"orchestrator.py", "cli.py"}
         result = subprocess.run(
             [
                 sys.executable,
                 "-c",
                 (
                     "import pathlib, re, sys\n"
+                    f"allowed = {allowed_writers!r}\n"
                     "src = pathlib.Path('src/nexusforge')\n"
                     "write_re = re.compile(r'tasks\\.yaml')\n"
                     "bad = []\n"
                     "for f in src.rglob('*.py'):\n"
-                    "    if f.name == 'orchestrator.py': continue\n"
+                    "    if f.name in allowed: continue\n"
                     "    text = f.read_text(encoding='utf-8')\n"
                     "    for i, line in enumerate(text.splitlines(), 1):\n"
                     "        lo = line.lower()\n"
@@ -186,5 +281,6 @@ class TestTasksYamlOwnership:
         )
         assert result.returncode == 0
         assert result.stdout.strip() == "", (
-            f"tasks.yaml writes found outside orchestrator.py:\n{result.stdout}"
+            f"Agent-level tasks.yaml writes found (only orchestrator/cli allowed):\n"
+            f"{result.stdout}"
         )

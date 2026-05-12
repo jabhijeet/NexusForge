@@ -3,7 +3,8 @@
     "allow": [
       "PowerShell(uv sync *)",
       "PowerShell(uv run *)",
-      "PowerShell(New-Item *)"
+      "PowerShell(New-Item *)",
+      "PowerShell(uv pip *)"
     ]
   }
 }

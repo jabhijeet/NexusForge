@@ -1,0 +1,47 @@
+Business Source License 1.1
+
+Licensor:             [YOUR_GITHUB_USERNAME_OR_ORG]
+
+Licensed Work:        NexusForge
+                      The Licensed Work is (c) 2026 [YOUR_GITHUB_USERNAME_OR_ORG]
+
+Additional Use Grant: You may make production use of the Licensed Work, provided
+                      such use does not include offering the Licensed Work to
+                      third parties on a hosted or embedded basis in order to
+                      compete with [YOUR_GITHUB_USERNAME_OR_ORG]'s paid version(s)
+                      of the Licensed Work.
+
+                      Non-production use (personal projects, evaluation,
+                      research, development, and testing) is permitted without
+                      restriction.
+
+Change Date:          2030-05-12
+
+Change License:       Apache License, Version 2.0
+                      (https://www.apache.org/licenses/LICENSE-2.0)
+
+-----------------------------------------------------------------------------
+
+The full text of the Business Source License 1.1 is available at:
+https://mariadb.com/bsl11/
+
+For commercial licensing inquiries, contact: [YOUR_EMAIL]
+
+-----------------------------------------------------------------------------
+
+For information about the Business Source License 1.1 terms:
+
+  https://spdx.org/licenses/BUSL-1.1.html
+
+On the Change Date stated above, and on each anniversary of that date, the
+rights granted by this License (including the Additional Use Grant) will
+automatically convert and be licensed to you under the Change License stated
+above. Nothing in this License limits your rights under, or grants you rights
+that supersede, the terms of any applicable Change License.
+
+Notice
+
+The Business Source License (this document, or the "License") is not an Open
+Source license. However, the Licensed Work will eventually be made available
+under an Open Source License, as stated in this License. See
+https://mariadb.com/bsl11/ for the full license terms.

@@ -50,7 +50,8 @@ class TestReviewerApproval:
 
     async def test_reject_keyword_triggers_rework(self, tmp_path: Path) -> None:
         agent, inbox, outbox = _make_reviewer(
-            tmp_path, {"Review task": "I reject this — changes requested"}
+            tmp_path,
+            {"You are a senior code reviewer": "changes requested: tests missing"},
         )
         await inbox.put(TaskAssignment(task_id="NF-1"))
         await inbox.put(ShutdownSignal())

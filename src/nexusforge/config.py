@@ -37,6 +37,16 @@ class NexusConfig(BaseModel):
     # Phase 5: local provider base URL (Ollama-compatible)
     local_base_url: str = "http://localhost:11434"
 
+    # Phase 6+: code execution settings
+    # Shell command to run the project's test suite.
+    # Empty string = LLM-simulated QA (for projects without a real test runner).
+    # Examples: "uv run pytest -q", "npm test", "cargo test"
+    test_command: str = ""
+
+    # Maximum number of existing source files to include in agent prompts.
+    # Higher values give agents more context but cost more tokens.
+    max_context_files: int = Field(default=8, ge=1, le=50)
+
     @field_validator("model_provider", mode="before")
     @classmethod
     def _validate_provider(cls, v: object) -> object:

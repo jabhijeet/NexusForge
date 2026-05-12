@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import re
 import signal as _signal
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from typing import NoReturn as _NoReturn
 
 if TYPE_CHECKING:
@@ -60,6 +62,9 @@ _DEFAULT_CONFIG: dict[str, object] = {
     "model_name": "claude-opus-4-7",
     "max_context_tokens": 200_000,
     "request_timeout_seconds": 120,
+    # Empty = LLM-simulated QA. Set to e.g. "uv run pytest -q" for real tests.
+    "test_command": "",
+    "max_context_files": 8,
 }
 
 _TAG_DEFAULT: list[str] = []
@@ -340,6 +345,319 @@ def _redact_str(text: str) -> str:
     for pattern, replacement in patterns:
         text = re.sub(pattern, replacement, text)
     return text
+
+
+# ---------------------------------------------------------------------------
+# Requirements planning helpers
+# ---------------------------------------------------------------------------
+
+_PLAN_PROMPT = """\
+You are a software project planner. Decompose the following requirements into a \
+development plan.
+
+Return ONLY a JSON object — no markdown fences, no explanation, no preamble.
+
+Schema:
+{{
+  "features": [
+    {{
+      "title": "Short feature name (3-6 words)",
+      "description": "What this feature provides to users",
+      "tasks": [
+        {{
+          "title": "Action-oriented task title (verb phrase)",
+          "description": "Implementation approach and what to verify",
+          "acceptance_criteria": ["specific testable criterion", "..."],
+          "depends_on_indices": []
+        }}
+      ]
+    }}
+  ]
+}}
+
+RULES:
+- Each task covers BOTH implementation AND unit tests as one deliverable
+- Never create a separate task just for writing tests — tests belong inside their task
+- Use action verbs: "Add X", "Implement Y", "Create Z endpoint"
+- Group closely related work under one feature
+- Acceptance criteria must be specific and independently verifiable
+- Use depends_on_indices (0-based index into this feature's task list) only when a task
+  truly cannot start until another finishes — independent tasks should run in parallel
+  so the orchestrator can process them concurrently
+
+REQUIREMENTS:
+{content}
+"""
+
+
+def _extract_plan_json(text: str) -> dict[str, Any] | None:
+    """Extract a JSON object from raw LLM output.
+
+    Tries three strategies in order:
+    1. Bare JSON parse of the full text.
+    2. Strip markdown code fences (```json ... ```) then parse.
+    3. Slice from first ``{`` to last ``}`` then parse.
+
+    Args:
+        text: Raw LLM completion text.
+
+    Returns:
+        Parsed dict, or None if no valid JSON object found.
+    """
+    stripped = text.strip()
+
+    try:
+        data = json.loads(stripped)
+        if isinstance(data, dict):
+            return data
+    except json.JSONDecodeError:
+        pass
+
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", stripped)
+    if fence:
+        try:
+            data = json.loads(fence.group(1).strip())
+            if isinstance(data, dict):
+                return data
+        except json.JSONDecodeError:
+            pass
+
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start != -1 and end > start:
+        try:
+            data = json.loads(stripped[start : end + 1])
+            if isinstance(data, dict):
+                return data
+        except json.JSONDecodeError:
+            pass
+
+    return None
+
+
+async def _call_plan_llm(provider: LLMProvider, content: str) -> dict[str, Any] | None:
+    """Send the requirements content to the LLM and parse the structured response.
+
+    Args:
+        provider: Configured LLM provider.
+        content: Raw requirements file text.
+
+    Returns:
+        Parsed plan dict with a ``features`` key, or None on parse failure.
+    """
+    from nexusforge.providers.base import Message
+
+    prompt = _PLAN_PROMPT.format(content=content)
+    result = await provider.complete(
+        [Message(role="user", content=prompt)],
+        max_tokens=4096,
+        temperature=0.0,
+    )
+    return _extract_plan_json(result.text)
+
+
+def _render_plan_preview(features_raw: list[Any]) -> None:
+    """Print a human-readable preview of the parsed plan.
+
+    Args:
+        features_raw: List of raw feature dicts from LLM output.
+    """
+    total_tasks = sum(
+        len(f.get("tasks", [])) for f in features_raw if isinstance(f, dict)
+    )
+    console.print(
+        f"\n[bold]Plan:[/bold] {len(features_raw)} features, {total_tasks} tasks\n"
+    )
+    for feat in features_raw:
+        if not isinstance(feat, dict):
+            continue
+        console.print(f"[bold cyan]▶ {feat.get('title', '?')}[/bold cyan]")
+        desc = str(feat.get("description", ""))
+        if desc:
+            console.print(f"  [dim]{desc}[/dim]")
+        for task in feat.get("tasks", []):
+            if not isinstance(task, dict):
+                continue
+            console.print(f"  [green]•[/green] {task.get('title', '?')}")
+            for criterion in task.get("acceptance_criteria", []):
+                console.print(f"    [dim]✓ {criterion}[/dim]")
+        console.print()
+
+
+def _write_plan_to_disk(features_raw: list[Any]) -> tuple[int, int]:
+    """Create Feature and Task records from parsed plan data.
+
+    Reads existing IDs so new ones never collide. Writes both
+    features.yaml and tasks.yaml atomically.
+
+    Args:
+        features_raw: List of raw feature dicts from LLM output.
+
+    Returns:
+        Tuple of (features_created, tasks_created).
+    """
+    from nexusforge.errors import StateCorruptionError
+    from nexusforge.models.feature import Feature, FeatureState
+    from nexusforge.models.task import Task, TaskState
+    from nexusforge.persistence.store import read_model_list, write_model_list
+
+    try:
+        existing_features = read_model_list(_NEXUS_DIR / "features.yaml", Feature)
+    except StateCorruptionError:
+        existing_features = []
+    try:
+        existing_tasks = read_model_list(_NEXUS_DIR / "tasks.yaml", Task)
+    except StateCorruptionError:
+        existing_tasks = []
+
+    feature_max = max(
+        (
+            int(f.id.removeprefix("NF-F"))
+            for f in existing_features
+            if f.id.startswith("NF-F")
+        ),
+        default=0,
+    )
+    task_max = max(
+        (int(t.id.split("-")[1]) for t in existing_tasks if t.id.startswith("NF-")),
+        default=0,
+    )
+
+    now = datetime.now(UTC)
+    new_features: list[Feature] = []
+    new_tasks: list[Task] = []
+
+    for feat_idx, feat in enumerate(features_raw, start=1):
+        if not isinstance(feat, dict):
+            continue
+
+        feature_id = f"NF-F{feature_max + feat_idx}"
+        tasks_raw_for_feat = [t for t in feat.get("tasks", []) if isinstance(t, dict)]
+
+        # Pre-assign IDs for all tasks in this feature so dependency indices
+        # can be resolved to real task IDs before any Task object is created.
+        feat_base = task_max + len(new_tasks)
+        feat_task_ids = [
+            f"NF-{feat_base + j + 1}" for j in range(len(tasks_raw_for_feat))
+        ]
+
+        for j, task_raw in enumerate(tasks_raw_for_feat):
+            task_id = feat_task_ids[j]
+
+            criteria_raw = task_raw.get("acceptance_criteria", [])
+            criteria = (
+                [str(c) for c in criteria_raw if c]
+                if isinstance(criteria_raw, list)
+                else []
+            )
+
+            # Resolve depends_on_indices → task IDs within the same feature.
+            dep_indices_raw = task_raw.get("depends_on_indices", [])
+            depends_on = [
+                feat_task_ids[i]
+                for i in (dep_indices_raw if isinstance(dep_indices_raw, list) else [])
+                if isinstance(i, int) and 0 <= i < len(feat_task_ids) and i != j
+            ]
+
+            new_tasks.append(
+                Task(
+                    id=task_id,
+                    title=str(task_raw.get("title", f"Task {feat_base + j + 1}")),
+                    description=str(task_raw.get("description", "")),
+                    state=TaskState.DEFINED,
+                    feature_id=feature_id,
+                    acceptance_criteria=criteria,
+                    depends_on=depends_on,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+
+        new_features.append(
+            Feature(
+                id=feature_id,
+                title=str(feat.get("title", f"Feature {feature_max + feat_idx}")),
+                description=str(feat.get("description", "")),
+                state=FeatureState.PLANNED,
+                task_ids=feat_task_ids,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    write_model_list(_NEXUS_DIR / "features.yaml", [*existing_features, *new_features])
+    write_model_list(_NEXUS_DIR / "tasks.yaml", [*existing_tasks, *new_tasks])
+    return len(new_features), len(new_tasks)
+
+
+@app.command()
+def plan(
+    requirements_file: Path = typer.Argument(  # noqa: B008
+        Path("REQUIREMENTS.md"),
+        help="Requirements file to decompose (markdown or plain text).",
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Preview plan without writing to disk."
+    ),
+) -> None:
+    """Parse a requirements file and auto-create features and tasks using the LLM.
+
+    Each generated task covers both implementation and unit tests — they are
+    never split into separate tasks.
+    """
+    logging_setup.configure()
+    from nexusforge.config import load_config
+    from nexusforge.errors import ConfigError
+
+    if not requirements_file.exists():
+        _exit_error(f"Requirements file not found: {requirements_file}", code=2)
+
+    content = requirements_file.read_text(encoding="utf-8").strip()
+    if not content:
+        _exit_error(f"Requirements file is empty: {requirements_file}", code=2)
+
+    if not _NEXUS_DIR.exists():
+        _exit_error("Not initialized. Run 'nexus init' first.", code=1)
+
+    try:
+        cfg = load_config()
+    except ConfigError as exc:
+        _exit_error(str(exc), code=1)
+        return
+
+    provider = _resolve_provider(cfg)
+    console.print(
+        f"[dim]Decomposing {requirements_file.name} with {cfg.model_name}...[/dim]"
+    )
+
+    plan_data = asyncio.run(_call_plan_llm(provider, content))
+    if plan_data is None:
+        _exit_error(
+            "LLM returned unparseable output. "
+            "Try again or simplify the requirements file.",
+            code=1,
+        )
+        return
+
+    features_raw = plan_data.get("features", [])
+    if not features_raw or not isinstance(features_raw, list):
+        _exit_error(
+            "LLM returned no features. Check requirements file content.",
+            code=1,
+        )
+        return
+
+    _render_plan_preview(features_raw)
+
+    if dry_run:
+        console.print("[dim](dry-run — nothing written)[/dim]")
+        return
+
+    n_features, n_tasks = _write_plan_to_disk(features_raw)
+    console.print(
+        f"[green]Created[/green] {n_features} feature(s) and {n_tasks} task(s). "
+        "Run [bold]nexus start[/bold] to begin."
+    )
 
 
 # ---------------------------------------------------------------------------

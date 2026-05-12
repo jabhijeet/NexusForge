@@ -3,10 +3,37 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "nexusforge"
+name = "nexusforge-ai"
 version = "0.1.0"
-description = "AI multi-agent framework for full-cycle software development"
+description = "AI multi-agent framework — five agents that read your codebase, write real code files, and run your test suite"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
+authors = [{ name = "NexusForge Contributors" }]
+keywords = [
+    "ai",
+    "agents",
+    "multi-agent",
+    "code-generation",
+    "llm",
+    "developer-tools",
+    "automation",
+    "planner",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: Other/Proprietary License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
 dependencies = [
     "typer>=0.12",
     "pydantic>=2.7",
@@ -15,6 +42,12 @@ dependencies = [
     "keyring>=24",
 ]
 
+[project.urls]
+Homepage = "https://github.com/your-org/nexusforge"
+Repository = "https://github.com/your-org/nexusforge"
+Issues = "https://github.com/your-org/nexusforge/issues"
+Changelog = "https://github.com/your-org/nexusforge/blob/main/CHANGELOG.md"
+
 [project.scripts]
 nexus = "nexusforge.cli:app"
 
@@ -22,9 +55,21 @@ nexus = "nexusforge.cli:app"
 openai = ["openai>=1.0"]
 anthropic = ["anthropic>=0.20"]
 local = ["httpx>=0.24"]
+# Install all LLM provider backends
+all = ["openai>=1.0", "anthropic>=0.20", "httpx>=0.24"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nexusforge"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/LICENSE",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
 
 [tool.ruff]
 src = ["src"]
