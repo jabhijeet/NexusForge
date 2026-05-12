@@ -47,40 +47,51 @@ The core differentiator: NexusForge treats software development as a **stateful,
 ## Requirements
 
 - Python 3.11 or 3.12
-- [`uv`](https://github.com/astral-sh/uv) package manager
 - An API key for at least one LLM provider, **or** a running [Ollama](https://ollama.com) instance for fully local operation
 
 ---
 
 ## Installation
 
-**From PyPI (recommended):**
+### Option A — pip (standard)
 
 ```bash
-# Core package (no LLM providers bundled)
-pip install nexusforge-ai
-
-# With specific provider
-pip install "nexusforge-ai[anthropic]"   # Anthropic Claude
-pip install "nexusforge-ai[openai]"      # OpenAI GPT-4o
-pip install "nexusforge-ai[local]"       # Ollama (any local model)
-
-# All providers
-pip install "nexusforge-ai[all]"
+# Core package — add the provider you use
+pip install nexusforge-ai                     # core only
+pip install "nexusforge-ai[anthropic]"        # + Anthropic Claude
+pip install "nexusforge-ai[openai]"           # + OpenAI GPT-4o and variants
+pip install "nexusforge-ai[local]"            # + Ollama (any local model)
+pip install "nexusforge-ai[all]"              # all three providers
 ```
 
-**From source (development):**
+### Option B — pipx (isolated, nexus available globally)
+
+```bash
+pipx install "nexusforge-ai[anthropic]"
+# nexus is now on your PATH in an isolated environment
+```
+
+### Option C — uv (fastest, project-level)
+
+```bash
+uv add "nexusforge-ai[anthropic]"
+# or globally:
+uv tool install "nexusforge-ai[anthropic]"
+```
+
+### From source (contributors)
 
 ```bash
 git clone https://github.com/your-org/nexusforge
 cd NexusForge
 uv sync --all-extras
+# Run via: uv run nexus <command>
 ```
 
-Verify:
+### Verify
 
 ```bash
-uv run nexus version
+nexus version
 # nexusforge 0.1.0
 ```
 
@@ -88,17 +99,20 @@ uv run nexus version
 
 ## Getting Started
 
+> All examples below assume `nexus` is on your PATH via `pip install nexusforge-ai` or `pipx install nexusforge-ai`.
+> If you installed via `uv run`, prefix every command with `uv run`.
+
 ### 1. Initialize inside your project directory
 
 ```bash
 cd my-project          # your existing or new project
-uv run nexus init
+nexus init
 ```
 
 NexusForge creates `.nexus/` alongside your existing code. It does not touch your project files during init.
 
 ```bash
-uv run nexus doctor
+nexus doctor
 ```
 ```
            NexusForge Doctor
@@ -139,7 +153,7 @@ Users can update their display name and avatar.
 Profile changes must be audited.
 EOF
 
-uv run nexus plan REQUIREMENTS.md
+nexus plan REQUIREMENTS.md
 ```
 
 Output:
@@ -173,14 +187,14 @@ Preview without writing: `nexus plan REQUIREMENTS.md --dry-run`
 ### 4. Start the orchestrator
 
 ```bash
-uv run nexus start
+nexus start
 # Orchestrator started (PID 12345)
 ```
 
 Agents work concurrently — up to 3 tasks per agent simultaneously. Watch what happens in another terminal:
 
 ```bash
-uv run nexus logs --follow
+nexus logs --follow
 ```
 ```
 [planner.log]   Planner received task NF-1
@@ -217,13 +231,13 @@ Session token expiry is tested with a mocked clock.
 ```
 
 ```bash
-uv run nexus approve feature NF-F1 --reason "All tests pass, code reviewed"
+nexus approve feature NF-F1 --reason "All tests pass, code reviewed"
 ```
 
 ### 6. Query what the agents learned
 
 ```bash
-uv run nexus memory query --kind reflection --limit 5
+nexus memory query --kind reflection --limit 5
 ```
 
 ---
@@ -276,7 +290,7 @@ Drop NexusForge into any codebase — it reads before it writes.
 
 ```bash
 cd /path/to/existing-project
-uv run nexus init
+nexus init
 ```
 
 Edit `.nexus/config.yaml` to match your project:
@@ -295,8 +309,8 @@ max_context_files: 8
 Then create a task:
 
 ```bash
-uv run nexus task create --title "Add rate limiting to the /api/login endpoint"
-uv run nexus start
+nexus task create --title "Add rate limiting to the /api/login endpoint"
+nexus start
 ```
 
 The Planner will scan your project, find your existing auth code, read your README and project manifest, and produce a plan that references your actual file paths and follows your existing patterns. The Developer will read those same files and generate code that extends your existing implementation.
@@ -565,7 +579,7 @@ model_provider: local
 model_name: deepseek-coder
 local_base_url: http://localhost:11434
 
-uv run nexus start
+nexus start
 ```
 
 Smaller models produce lower-quality code and reviews. `deepseek-coder` is the best open-source choice for code generation tasks. The provider interface is identical — no code changes needed.
