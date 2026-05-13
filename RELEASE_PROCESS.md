@@ -140,7 +140,7 @@ python -m venv /tmp/test-env
 /tmp/test-env/bin/pip install \
   --index-url https://test.pypi.org/simple/ \
   --extra-index-url https://pypi.org/simple/ \
-  "nexusforge-ai[anthropic]"
+  nexusforge-ai
 
 /tmp/test-env/bin/nexus version
 # nexusforge X.Y.Z

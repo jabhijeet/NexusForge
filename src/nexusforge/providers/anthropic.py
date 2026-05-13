@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class AnthropicProvider(LLMProvider):
     """Provider backed by the Anthropic Messages API.
 
-    Requires the ``anthropic`` package: ``uv add 'nexusforge[anthropic]'``.
+    Requires the ``anthropic`` package: ``pip install anthropic``.
 
     Args:
         api_key: Anthropic API key (starts with ``sk-ant-``).
@@ -39,7 +39,7 @@ class AnthropicProvider(LLMProvider):
             self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout)
         except ImportError as exc:
             raise ProviderError(
-                "anthropic not installed. Run: uv add 'nexusforge[anthropic]'"
+                "anthropic not installed. Run: pip install anthropic"
             ) from exc
         self._model = model_name
 

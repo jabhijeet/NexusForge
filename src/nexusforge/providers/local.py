@@ -20,7 +20,7 @@ class LocalProvider(LLMProvider):
     """Provider for locally-running Ollama-compatible servers.
 
     Uses the Ollama ``/api/chat`` endpoint with ``stream: false``.
-    Requires the ``httpx`` package: ``uv add 'nexusforge[local]'``.
+    Requires the ``httpx`` package: ``pip install httpx``.
 
     Args:
         model_name: Ollama model name, e.g. ``llama3.2``.
@@ -40,7 +40,7 @@ class LocalProvider(LLMProvider):
             self._client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
         except ImportError as exc:
             raise ProviderError(
-                "httpx package not installed. Install: uv add 'nexusforge[local]'"
+                "httpx not installed. Run: pip install httpx"
             ) from exc
         self._model = model_name
 

@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class OpenAIProvider(LLMProvider):
     """Provider backed by the OpenAI chat completions API.
 
-    Requires the ``openai`` package: ``uv add 'nexusforge[openai]'``.
+    Requires the ``openai`` package: ``pip install openai``.
 
     Args:
         api_key: OpenAI API key (starts with ``sk-``).
@@ -39,7 +39,7 @@ class OpenAIProvider(LLMProvider):
             self._client = openai.AsyncOpenAI(api_key=api_key, timeout=timeout)
         except ImportError as exc:
             raise ProviderError(
-                "openai not installed. Run: uv add 'nexusforge[openai]'"
+                "openai not installed. Run: pip install openai"
             ) from exc
         self._model = model_name
 
